@@ -1,15 +1,17 @@
 {
-  description = "ultsaza home-manager configurations across machines";
+  description = "ultsaza NixOS and home-manager configurations across machines";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    # AGS v1 and swww, which the desktop scripts target, left current nixpkgs.
+    nixpkgs-legacy.url = "github:NixOS/nixpkgs/nixos-25.05";
     home-manager = {
       url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
-  outputs = { self, nixpkgs, home-manager, ... }:
+  outputs = { self, nixpkgs, nixpkgs-legacy, home-manager, ... }:
     let
       mkHome = { system, hostModule }:
         home-manager.lib.homeManagerConfiguration {
@@ -23,22 +25,41 @@
           ];
         };
     in {
+      # NixOS: sudo nixos-rebuild switch --flake ~/nix-config#Mini
+      nixosConfigurations.Mini = nixpkgs.lib.nixosSystem {
+        modules = [
+          ./nixos/mini.nix
+          home-manager.nixosModules.home-manager
+          {
+            nixpkgs.hostPlatform = "x86_64-linux";
+            nixpkgs.config.allowUnfree = true;
+            nixpkgs.overlays = [
+              (final: prev:
+                let old = nixpkgs-legacy.legacyPackages.x86_64-linux;
+                in {
+                  ags_1 = old.ags_1 or old.ags;
+                  # Renamed to awww since; scripts rely on the old name and cache layout.
+                  inherit (old) swww;
+                })
+              (import ./nixos/overlay.nix)
+            ];
+            home-manager.useGlobalPkgs = true;
+            home-manager.useUserPackages = true;
+            home-manager.backupFileExtension = "backup";
+            home-manager.users.ultsaza.imports = [
+              ./modules/common.nix
+              ./hosts/mini.nix
+            ];
+          }
+        ];
+      };
+
+      # Standalone home-manager on non-NixOS machines.
       homeConfigurations = {
-        # Linux desktop (hostname: Mini)
         "ultsaza@Mini" = mkHome {
           system = "x86_64-linux";
           hostModule = ./hosts/mini.nix;
         };
-
-        # Placeholders — fill in real hostname later with `hostname` on each box.
-        # "ultsaza@<asus-hostname>" = mkHome {
-        #   system = "x86_64-linux";
-        #   hostModule = ./hosts/asus.nix;
-        # };
-        # "ultsaza@<mac-hostname>" = mkHome {
-        #   system = "aarch64-darwin";  # or x86_64-darwin
-        #   hostModule = ./hosts/mac.nix;
-        # };
       };
     };
 }

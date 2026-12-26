@@ -1,0 +1,126 @@
+--- a/include/modules/hyprland/workspace.hpp
++++ b/include/modules/hyprland/workspace.hpp
+@@ -68,7 +68,7 @@
+     return std::ranges::any_of(m_windowMap,
+                                [&addr](const auto& window) { return window.address == addr; });
+   };
+-  void insertWindow(WindowCreationPayload create_window_payload);
++  bool insertWindow(WindowCreationPayload create_window_payload);
+   void initializeWindowMap(const Json::Value& clients_data);
+   void setActiveWindow(WindowAddress const& addr);
+ 
+--- a/include/modules/hyprland/workspaces.hpp
++++ b/include/modules/hyprland/workspaces.hpp
+@@ -119,7 +119,7 @@
+   void onWindowClosed(std::string const& addr);
+   void onWindowMoved(std::string const& payload);
+ 
+-  void onWindowTitleEvent(std::string const& payload);
++  bool onWindowTitleEvent(std::string const& payload);
+   void onActiveWindowChanged(WindowAddress const& payload);
+ 
+   void onConfigReloaded();
+--- a/src/modules/hyprland/workspace.cpp
++++ b/src/modules/hyprland/workspace.cpp
+@@ -265,7 +265,7 @@
+   }
+ }
+ 
+-void Workspace::insertWindow(WindowCreationPayload create_window_payload) {
++bool Workspace::insertWindow(WindowCreationPayload create_window_payload) {
+   if (!create_window_payload.isEmpty(m_workspaceManager)) {
+     auto repr = create_window_payload.repr(m_workspaceManager);
+ 
+@@ -277,15 +277,22 @@
+           m_windowMap, [&addr](const auto& window) { return window.address == addr; });
+       // If the vector contains the address, update the window representation, otherwise insert it
+       if (it != m_windowMap.end()) {
++        // Title spinners often leave the rewritten icon unchanged. Keep the
++        // latest metadata, but only request a UI refresh for a visible change.
++        const bool changed = m_workspaceManager.enableTaskbar() ||
++                             it->repr_rewrite != repr.repr_rewrite;
+         *it = repr;
++        return changed;
+       } else if (!m_workspaceManager.uniqueIcons() || repr.repr_rewrite.empty() ||
+                  std::ranges::find_if(m_windowMap, [&repr](const auto& window) {
+                    return window.repr_rewrite == repr.repr_rewrite;
+                  }) == m_windowMap.end()) {
+         m_windowMap.emplace_back(repr);
++        return true;
+       }
+     }
+   }
++  return false;
+ }
+ 
+ bool Workspace::onWindowOpened(WindowCreationPayload const& create_window_payload) {
+--- a/src/modules/hyprland/workspaces.cpp
++++ b/src/modules/hyprland/workspaces.cpp
+@@ -331,7 +331,9 @@
+     } else if (eventName == "renameworkspace") {
+       onWorkspaceRenamed(payload);
+     } else if (eventName == "windowtitlev2") {
+-      onWindowTitleEvent(payload);
++      if (!onWindowTitleEvent(payload)) {
++        return;
++      }
+     } else if (eventName == "activewindowv2") {
+       onActiveWindowChanged(payload);
+     } else if (eventName == "configreloaded") {
+@@ -570,15 +572,18 @@
+   }
+ }
+ 
+-void Workspaces::onWindowTitleEvent(std::string const& payload) {
++bool Workspaces::onWindowTitleEvent(std::string const& payload) {
+   spdlog::trace("Window title changed: {}", payload);
+-  std::optional<std::function<void(WindowCreationPayload)>> inserter;
++  std::optional<std::function<bool(WindowCreationPayload)>> inserter;
+ 
+   const auto [windowAddress, _] = splitDoublePayload(payload);
+ 
+   // If the window was an orphan, rename it at the orphan's vector
+   if (m_orphanWindowMap.contains(windowAddress)) {
+-    inserter = [this](WindowCreationPayload wcp) { this->registerOrphanWindow(std::move(wcp)); };
++    inserter = [this](WindowCreationPayload wcp) {
++      this->registerOrphanWindow(std::move(wcp));
++      return true;
++    };
+   } else {
+     auto windowWorkspace = std::ranges::find_if(m_workspaces, [windowAddress](auto& workspace) {
+       return workspace->containsWindow(windowAddress);
+@@ -588,7 +593,7 @@
+     // map
+     if (windowWorkspace != m_workspaces.end()) {
+       inserter = [windowWorkspace](WindowCreationPayload wcp) {
+-        (*windowWorkspace)->insertWindow(std::move(wcp));
++        return (*windowWorkspace)->insertWindow(std::move(wcp));
+       };
+     } else {
+       auto queuedWindow =
+@@ -598,7 +603,10 @@
+ 
+       // If the window was queued, rename it in the queue
+       if (queuedWindow != m_windowsToCreate.end()) {
+-        inserter = [queuedWindow](WindowCreationPayload wcp) { *queuedWindow = std::move(wcp); };
++        inserter = [queuedWindow](WindowCreationPayload wcp) {
++          *queuedWindow = std::move(wcp);
++          return true;
++        };
+       }
+     }
+   }
+@@ -612,9 +620,10 @@
+     });
+ 
+     if (client != clientsData.end() && !client->empty()) {
+-      (*inserter)({*client});
+-    }
+-  }
++      return (*inserter)({*client});
++    }
++  }
++  return false;
+ }
+ 
+ void Workspaces::onActiveWindowChanged(WindowAddress const& activeWindowAddress) {
