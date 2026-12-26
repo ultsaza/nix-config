@@ -30,6 +30,7 @@
     extraGroups = [ "wheel" "networkmanager" "docker" "video" "input" "dialout" ];
   };
   programs.zsh.enable = true;
+  programs.gnupg.agent = { enable = true; pinentryPackage = pkgs.pinentry-qt; };
 
   # Resolve FHS paths (/bin/bash, /usr/bin/...) used by existing scripts, and
   # run prebuilt binaries (Mason LSPs, nvm, vite-plus, ...).
