@@ -22,6 +22,37 @@ To add a new host:
 3. Add an entry under `homeConfigurations` in `flake.nix`.
 4. On the target: `nix run home-manager/master -- switch --flake ~/nix-config#ultsaza@<hostname> -b backup`.
 
+## Mini (NixOS)
+
+Run `sudo nixos-rebuild switch --flake ~/nix-config#Mini` to apply the
+current configuration. To update all inputs first, run `nix flake update`
+in `~/nix-config`.
+
+## Hermes Agent and Desktop on Mini (NixOS)
+
+Home Manager installs the CLI and Desktop client as part of
+`nixosConfigurations.Mini`. To try the CLI before switching, run
+`nix run .#hermes-agent -- --version` in this checkout. After switching,
+run `hermes setup` once to choose a model provider for the CLI, then
+start the terminal UI with `hermes --tui`.
+
+Launch **Hermes** or run `hermes-desktop` to use the Desktop client.
+Desktop keeps the remote machine (m4) and sign-in details in `~/.hermes`
+and `~/.config/Hermes`. On a fresh install use **Remote machine** → **Sign in**.
+
+Both packages use the same Git revision in `flake.lock`. To update them
+to the latest commit on the upstream default branch, run on Mini:
+
+```sh
+cd ~/nix-config
+nix flake update hermes-agent
+nix build --no-link .#hermes-agent .#hermes-desktop
+sudo nixos-rebuild switch --flake .#Mini
+```
+
+Quit and reopen Hermes to use the new build.
+The standalone Home Manager commands below are for non-NixOS installations.
+
 ## Day-to-day
 
 ```sh
@@ -32,7 +63,7 @@ home-manager switch --flake ~/nix-config#ultsaza@Mini
 home-manager generations
 /nix/store/<id>-home-manager-generation/activate
 
-# Update inputs (nixpkgs + home-manager):
+# Update all inputs:
 nix flake update
 home-manager switch --flake ~/nix-config#ultsaza@Mini
 ```
@@ -48,6 +79,7 @@ This flake and chezmoi are **complementary**, not overlapping. Rule of thumb:
 | Hyprland config (`~/.config/hypr/`)     | chezmoi     | Complex per-host templating already in place              |
 | aerospace (macOS)                | chezmoi     | macOS-only, templated                                     |
 | Neovim config (`~/.config/nvim/`)       | chezmoi     | Existing investment, lua-heavy                            |
+| Zed settings/keymap/tasks (Linux) | chezmoi | `private_dot_config/private_zed/`; NixOS provides `zed-editor`, `nixd` and `nixfmt` |
 | VSCode settings/keybindings      | chezmoi     | Already managed under `private_dot_config/Code/`          |
 | lazygit, wireplumber, Code, hypr `.config/` subdirs | chezmoi | Listed in `chezmoi managed` output            |
 | Claude Code / Codex configs      | chezmoi     | Templated under `dot_claude/` `dot_codex/`                |

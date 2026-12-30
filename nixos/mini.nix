@@ -1,6 +1,10 @@
 { pkgs, ... }:
 {
-  imports = [ ./mini-hardware.nix ./desktop.nix ./vm.nix ];
+  imports = [
+    ./mini-hardware.nix
+    ./desktop.nix
+    ./vm.nix
+  ];
 
   networking.hostName = "Mini";
   networking.networkmanager.enable = true;
@@ -14,7 +18,10 @@
   boot.loader.efi.canTouchEfiVariables = true;
   boot.kernelPackages = pkgs.linuxPackages_latest;
 
-  nix.settings.experimental-features = [ "nix-command" "flakes" ];
+  nix.settings.experimental-features = [
+    "nix-command"
+    "flakes"
+  ];
   nix.settings.auto-optimise-store = true;
   nix.gc = {
     automatic = true;
@@ -27,10 +34,20 @@
     isNormalUser = true;
     uid = 1000;
     shell = pkgs.zsh;
-    extraGroups = [ "wheel" "networkmanager" "docker" "video" "input" "dialout" ];
+    extraGroups = [
+      "wheel"
+      "networkmanager"
+      "docker"
+      "video"
+      "input"
+      "dialout"
+    ];
   };
   programs.zsh.enable = true;
-  programs.gnupg.agent = { enable = true; pinentryPackage = pkgs.pinentry-qt; };
+  programs.gnupg.agent = {
+    enable = true;
+    pinentryPackage = pkgs.pinentry-qt;
+  };
 
   # Resolve FHS paths (/bin/bash, /usr/bin/...) used by existing scripts, and
   # run prebuilt binaries (Mason LSPs, nvm, vite-plus, ...).
@@ -43,18 +60,42 @@
   services.ollama.enable = true;
   services.fwupd.enable = true;
   services.printing.enable = true;
-  services.avahi = { enable = true; nssmdns4 = true; };
+  services.avahi = {
+    enable = true;
+    nssmdns4 = true;
+  };
   services.flatpak.enable = true;
 
   # SSH is reachable over Tailscale only.
-  services.openssh = { enable = true; openFirewall = false; };
+  services.openssh = {
+    enable = true;
+    openFirewall = false;
+  };
   networking.firewall.trustedInterfaces = [ "tailscale0" ];
 
   boot.kernel.sysctl."fs.inotify.max_user_instances" = 1024;
 
   environment.systemPackages = with pkgs; [
-    chezmoi git neovim vim gcc gnumake unzip wget curl file lsof
-    pass gnupg google-cloud-sdk nodejs python3 uv rustup lsd nvtop
+    chezmoi
+    git
+    neovim
+    vim
+    gcc
+    gnumake
+    unzip
+    wget
+    curl
+    file
+    lsof
+    pass
+    gnupg
+    google-cloud-sdk
+    nodejs
+    python3
+    uv
+    rustup
+    lsd
+    nvtop
   ];
 
   # HTML docs only (man pages stay): python3.14-doc fails to build in this nixpkgs.
